@@ -26,6 +26,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 func Path2Relay(c *gin.Context, path string) RelayBaseInterface {
@@ -502,6 +504,33 @@ func responseJsonClient(c *gin.Context, data interface{}) *types.OpenAIErrorWith
 
 type StreamEndHandler func() string
 
+// streamIdentityKeys 同一次流式响应内所有 chunk 应保持一致的字段。
+var streamIdentityKeys = []string{"id", "created"}
+
+// alignStreamEndChunk 把 relay 层自行拼装的流尾 chunk（如 stream_options.include_usage 的 usage chunk）
+// 的 id/created 对齐到上游首个 chunk。拼装时取不到上游值，只能生成随机 UUID 与当前时间戳，
+// 与前面透传的 chunk 不一致，会被按 id 聚合 chunk 的客户端当成另一条响应。
+// 任一侧缺字段或上游值为 null/空串时保留 endChunk 原值。
+func alignStreamEndChunk(endChunk, firstChunk string) string {
+	if endChunk == "" || firstChunk == "" || !gjson.Valid(firstChunk) {
+		return endChunk
+	}
+	out := endChunk
+	for _, key := range streamIdentityKeys {
+		src := gjson.Get(firstChunk, key)
+		if !src.Exists() || src.Type == gjson.Null || src.Raw == `""` {
+			continue
+		}
+		if !gjson.Get(out, key).Exists() {
+			continue
+		}
+		if patched, err := sjson.SetRaw(out, key, src.Raw); err == nil {
+			out = patched
+		}
+	}
+	return out
+}
+
 func responseStreamClient(c *gin.Context, stream requester.StreamReaderInterface[string], endHandler StreamEndHandler) (firstResponseTime time.Time, errWithOP *types.OpenAIErrorWithStatusCode) {
 	requester.SetEventStreamHeaders(c)
 	// 指纹保真：透传上游响应头（OpenAI x-ratelimit-* 等）。必须在首次写入前设置。
@@ -514,6 +543,7 @@ func responseStreamClient(c *gin.Context, stream requester.StreamReaderInterface
 	defer stream.Close()
 
 	var isFirstResponse bool
+	var firstChunk string
 	ctx := c.Request.Context()
 	clientDisconnected := false
 
@@ -540,6 +570,7 @@ func responseStreamClient(c *gin.Context, stream requester.StreamReaderInterface
 				if !isFirstResponse {
 					firstResponseTime = time.Now()
 					isFirstResponse = true
+					firstChunk = data
 				}
 
 				// 客户端断开后继续消费数据以确保计费准确，但不写入
@@ -553,7 +584,7 @@ func responseStreamClient(c *gin.Context, stream requester.StreamReaderInterface
 				} else {
 					if finalErr == nil && endHandler != nil {
 						if streamData := endHandler(); streamData != "" {
-							tryWrite("data: " + streamData + "\n\n")
+							tryWrite("data: " + alignStreamEndChunk(streamData, firstChunk) + "\n\n")
 						}
 					}
 					tryWrite("data: [DONE]\n\n")

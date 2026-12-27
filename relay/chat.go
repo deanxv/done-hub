@@ -84,6 +84,7 @@ func (r *relayChat) forcePromptTokens() int {
 }
 
 func (r *relayChat) send() (err *types.OpenAIErrorWithStatusCode, done bool) {
+	r.c.Set(config.GinUpstreamUsageChunkForwardedKey, false)
 	// 图像生成模型走 chat 入口是非标用法，按 chat 协议处理会把上游 base64 当文本反算成百万级 token、
 	// 计费爆炸；在 chat 入口分流到 image generations 协议做渠道降级。
 	// 同时查映射后名与原始名，避免渠道做了模型重命名时漏判。
@@ -174,6 +175,10 @@ func (r *relayChat) send() (err *types.OpenAIErrorWithStatusCode, done bool) {
 
 func (r *relayChat) getUsageResponse() string {
 	if r.chatRequest.StreamOptions != nil && r.chatRequest.StreamOptions.IncludeUsage {
+		// 上游 usage-only chunk 已原样透传，不再补发拼装 chunk，避免重复且保留上游字段。
+		if r.c != nil && r.c.GetBool(config.GinUpstreamUsageChunkForwardedKey) {
+			return ""
+		}
 		usageResponse := types.ChatCompletionStreamResponse{
 			ID:      fmt.Sprintf("chatcmpl-%s", utils.GetUUID()),
 			Object:  "chat.completion.chunk",

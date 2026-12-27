@@ -60,6 +60,7 @@ func (r *relayCompletions) getPromptTokens() (int, error) {
 }
 
 func (r *relayCompletions) send() (err *types.OpenAIErrorWithStatusCode, done bool) {
+	r.c.Set(config.GinUpstreamUsageChunkForwardedKey, false)
 	provider, ok := r.provider.(providersBase.CompletionInterface)
 	if !ok {
 		err = common.StringErrorWrapperLocal("channel not implemented", "channel_error", http.StatusServiceUnavailable)
@@ -113,6 +114,10 @@ func (r *relayCompletions) send() (err *types.OpenAIErrorWithStatusCode, done bo
 
 func (r *relayCompletions) getUsageResponse() string {
 	if r.request.StreamOptions != nil && r.request.StreamOptions.IncludeUsage {
+		// 上游 usage-only chunk 已原样透传，不再补发拼装 chunk。
+		if r.c != nil && r.c.GetBool(config.GinUpstreamUsageChunkForwardedKey) {
+			return ""
+		}
 		usageResponse := types.CompletionResponse{
 			ID:      fmt.Sprintf("chatcmpl-%s", utils.GetUUID()),
 			Object:  "chat.completion.chunk",

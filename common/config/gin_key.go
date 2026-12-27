@@ -36,4 +36,9 @@ const (
 	// 异协议兼容路径复用（响应还要经 ToResponses / convertOpenAIResponseToClaude 等结构体转换），
 	// 此时若字节透传就会把 chat 字节当作目标协议返回，造成协议错乱。故仅在同构直返分支放行。
 	GinRawPassThroughAllowedKey = "raw_passthrough_allowed"
+
+	// GinUpstreamUsageChunkForwardedKey 标记本次流式请求中，上游的原生 usage-only chunk
+	// （choices: [] 且带 usage）已按原字节透传给客户端。relay 层据此跳过自行拼装的 usage chunk，
+	// 避免重复发送并保留上游的 id / model / created 及未知字段。
+	GinUpstreamUsageChunkForwardedKey = "upstream_usage_chunk_forwarded"
 )

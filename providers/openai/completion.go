@@ -45,6 +45,7 @@ func (p *OpenAIProvider) CreateCompletion(request *types.CompletionRequest) (ope
 
 func (p *OpenAIProvider) CreateCompletionStream(request *types.CompletionRequest) (stream requester.StreamReaderInterface[string], errWithCode *types.OpenAIErrorWithStatusCode) {
 	streamOptions := request.StreamOptions
+	clientRequestedUsage := streamOptions != nil && streamOptions.IncludeUsage
 	// 如果支持流式返回Usage 则需要更改配置：
 	if p.SupportStreamOptions {
 		request.StreamOptions = &types.StreamOptions{
@@ -73,8 +74,10 @@ func (p *OpenAIProvider) CreateCompletionStream(request *types.CompletionRequest
 	p.storeOpenAIUpstreamHeaders(resp.Header)
 
 	chatHandler := OpenAIStreamHandler{
-		Usage:     p.Usage,
-		ModelName: request.Model,
+		Usage:                 p.Usage,
+		ModelName:             request.Model,
+		Context:               p.Context,
+		PassThroughUsageChunk: clientRequestedUsage,
 	}
 
 	return requester.RequestStream[string](p.Requester, resp, chatHandler.handlerCompletionStream)
@@ -113,9 +116,16 @@ func (h *OpenAIStreamHandler) handlerCompletionStream(rawLine *[]byte, dataChan 
 	if len(openaiResponse.Choices) == 0 {
 		if openaiResponse.Usage != nil {
 			*h.Usage = *openaiResponse.Usage
+			if h.PassThroughUsageChunk && h.Context != nil {
+				h.Context.Set(config.GinUpstreamUsageChunkForwardedKey, true)
+			} else {
+				*rawLine = nil
+				return
+			}
+		} else {
+			*rawLine = nil
+			return
 		}
-		*rawLine = nil
-		return
 	}
 
 	dataChan <- string(*rawLine)

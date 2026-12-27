@@ -27,6 +27,10 @@ type OpenAIStreamHandler struct {
 	ReasoningHandler bool
 	ExtraBilling     map[string]types.ExtraBilling `json:"-"`
 	UsageHandler     UsageHandler
+
+	// PassThroughUsageChunk 为 true 时（客户端请求了 stream_options.include_usage），
+	// 上游返回的 usage-only chunk（choices: []）原样透传给客户端，不再丢弃后由 relay 重新拼装。
+	PassThroughUsageChunk bool
 }
 
 func (p *OpenAIProvider) CreateChatCompletion(request *types.ChatCompletionRequest) (openaiResponse *types.ChatCompletionResponse, errWithCode *types.OpenAIErrorWithStatusCode) {
@@ -128,6 +132,7 @@ func (p *OpenAIProvider) CreateChatCompletionStream(request *types.ChatCompletio
 	}
 
 	streamOptions := request.StreamOptions
+	clientRequestedUsage := streamOptions != nil && streamOptions.IncludeUsage
 	// 如果支持流式返回Usage 则需要更改配置：
 	if p.SupportStreamOptions {
 		request.StreamOptions = &types.StreamOptions{
@@ -162,8 +167,9 @@ func (p *OpenAIProvider) CreateChatCompletionStream(request *types.ChatCompletio
 		EscapeJSON: p.StreamEscapeJSON,
 		Context:    p.Context, // 传递 Context
 
-		ExtraBilling: getChatExtraBilling(request),
-		UsageHandler: p.UsageHandler,
+		ExtraBilling:          getChatExtraBilling(request),
+		UsageHandler:          p.UsageHandler,
+		PassThroughUsageChunk: clientRequestedUsage,
 	}
 
 	return requester.RequestStream(p.Requester, resp, chatHandler.HandlerChatStream)
@@ -213,8 +219,14 @@ func (h *OpenAIStreamHandler) HandlerChatStream(rawLine *[]byte, dataChan chan s
 		}
 
 		if len(openaiResponse.Choices) == 0 {
-			*rawLine = nil
-			return
+			if h.PassThroughUsageChunk && !h.EscapeJSON {
+				if h.Context != nil {
+					h.Context.Set(config.GinUpstreamUsageChunkForwardedKey, true)
+				}
+			} else {
+				*rawLine = nil
+				return
+			}
 		}
 	} else {
 		if len(openaiResponse.Choices) > 0 && openaiResponse.Choices[0].Usage != nil {
