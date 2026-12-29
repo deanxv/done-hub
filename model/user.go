@@ -461,9 +461,6 @@ func (user *User) FillUserByOidcId() error {
 	}
 	result := DB.Where(User{OidcId: user.OidcId}).First(user)
 	if result.Error != nil {
-		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
-			return errors.New("没有找到用户！")
-		}
 		return result.Error
 	}
 	return nil
@@ -489,9 +486,6 @@ func (user *User) FillUserByUsername() error {
 	}
 	result := DB.Where(User{Username: user.Username}).First(user)
 	if result.Error != nil {
-		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
-			return errors.New("没有找到用户！")
-		}
 		return result.Error
 	}
 	return nil
