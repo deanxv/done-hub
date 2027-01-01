@@ -5,6 +5,7 @@ import (
 	"done-hub/common/logger"
 	"done-hub/common/scheduler"
 	"done-hub/model"
+	"done-hub/payment"
 	"errors"
 	"github.com/spf13/viper"
 	"time"
@@ -66,6 +67,18 @@ func InitCron() {
 		gocron.DailyJob(1, gocron.NewAtTimes(gocron.NewAtTime(3, 0, 0))),
 		gocron.NewTask(autoDeleteLogs),
 		// 积压多时单次清理可能持续数小时，禁止与下一次触发重叠
+		gocron.WithSingletonMode(gocron.LimitModeReschedule),
+	)
+	if err != nil {
+		logger.SysError("Cron job error: " + err.Error())
+		return
+	}
+
+	// 每分钟查询没有支付回调的网关（Nano）的待支付订单，用户关闭支付窗口后付款也能到账
+	err = scheduler.Manager.AddJob(
+		"query_pending_payments",
+		gocron.DurationJob(time.Minute),
+		gocron.NewTask(payment.QueryPendingOrders),
 		gocron.WithSingletonMode(gocron.LimitModeReschedule),
 	)
 	if err != nil {

@@ -3,6 +3,7 @@ const PaymentType = {
   alipay: '支付宝',
   wxpay: '微信支付',
   stripe: 'Stripe',
+  nano: 'Nano (XNO)'
 };
 
 const CurrencyType = {
@@ -167,7 +168,27 @@ const PaymentConfig = {
       description: '回调验证密钥，不用填写，创建网关后会自动在stripe后台创建webhook并获取webhook密钥',
       type: 'text',
       value: ''
+    }
+  },
+  nano: {
+    address: {
+      name: '收款地址',
+      description: '你自己的 Nano 地址（nano_ 开头）。用户直接付款到这个地址，系统不保存任何私钥或助记词',
+      type: 'text',
+      value: ''
     },
+    rpc_url: {
+      name: '节点 RPC 地址',
+      description: '用于查询到账的 Nano 节点，必须是 HTTPS（本机节点可用 http://127.0.0.1:7076）',
+      type: 'text',
+      value: ''
+    },
+    xno_price: {
+      name: '1 XNO 价格',
+      description: '1 XNO 折合多少网关币种（人民币或美元），例如 5.20。固定价格，不会自动更新；修改后未支付的订单金额将无法匹配',
+      type: 'text',
+      value: ''
+    }
   }
 };
 

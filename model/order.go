@@ -44,6 +44,17 @@ func CloseUnfinishedOrder() error {
 	return DB.Model(&Order{}).Where("status = ? AND created_at < ?", OrderStatusPending, unixTime).Update("status", OrderStatusClosed).Error
 }
 
+// GetPendingOrdersForGateways returns pending orders of the given gateways created since the given time.
+func GetPendingOrdersForGateways(gatewayIds []int, since int64, limit int) ([]*Order, error) {
+	var orders []*Order
+	if len(gatewayIds) == 0 {
+		return orders, nil
+	}
+	err := DB.Where("status = ? AND gateway_id IN ? AND created_at >= ?", OrderStatusPending, gatewayIds, since).
+		Order("id asc").Limit(limit).Find(&orders).Error
+	return orders, err
+}
+
 func GetOrderByTradeNo(tradeNo string) (*Order, error) {
 	var order Order
 	err := DB.Where("trade_no = ?", tradeNo).First(&order).Error

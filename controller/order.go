@@ -220,6 +220,15 @@ func CheckOrderStatus(c *gin.Context) {
 		if err == nil {
 			if order.Status == model.OrderStatusSuccess {
 				success = true
+			} else if order.Status == model.OrderStatusPending {
+				// Gateways without a payment callback (Nano) are asked while the user waits.
+				LockOrder(tradeNo)
+				completed, queryErr := payment.QueryOrder(order, c.ClientIP())
+				UnlockOrder(tradeNo)
+				if queryErr != nil {
+					logger.SysError(fmt.Sprintf("payment query failed, trade_no: %s, error: %s", tradeNo, queryErr.Error()))
+				}
+				success = completed
 			}
 		}
 	}
