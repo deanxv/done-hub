@@ -9,6 +9,17 @@ import { API } from 'utils/api';
 import { showError } from 'utils/common';
 import { useSelector } from 'react-redux';
 
+// A Nano order's QR code is a nano: payment URI; show its exact amount and address as text too.
+const parseNanoPayment = (uri) => {
+  const match = /^nano:((?:nano|xrb)_[13456789abcdefghijkmnopqrstuwxyz]{60})\?amount=([1-9][0-9]{0,38})$/.exec(uri || '');
+  if (!match) {
+    return null;
+  }
+  const raw = match[2].padStart(31, '0');
+  const fraction = raw.slice(-30).replace(/0+$/, '');
+  return { address: match[1], xno: `${raw.slice(0, -30).replace(/^0+(?=.)/, '')}${fraction ? `.${fraction}` : ''}` };
+};
+
 const PayDialog = ({ open, onClose, amount, uuid }) => {
   const theme = useTheme();
   const siteInfo = useSelector((state) => state.siteInfo);
@@ -21,6 +32,7 @@ const PayDialog = ({ open, onClose, amount, uuid }) => {
   const [intervalId, setIntervalId] = useState(null);
 
   let useLogo = siteInfo.logo ? siteInfo.logo : defaultLogo;
+  const nanoPayment = parseNanoPayment(qrCodeUrl);
 
   const clearValue = () => {
     setMessage('正在拉起支付中...');
@@ -151,6 +163,19 @@ const PayDialog = ({ open, onClose, amount, uuid }) => {
               <Button variant="contained" color="primary" onClick={() => handleOpenAlipay(qrCodeUrl)}>
                 打开支付宝
               </Button>
+            )}
+            {nanoPayment && !success && (
+              <>
+                <Typography variant="body1" sx={{ wordBreak: 'break-all', textAlign: 'center' }}>
+                  请转入完全一致的金额：<strong>{nanoPayment.xno} XNO</strong>
+                </Typography>
+                <Typography variant="caption" sx={{ wordBreak: 'break-all', textAlign: 'center' }}>
+                  {nanoPayment.address}
+                </Typography>
+                <Button variant="contained" color="primary" href={qrCodeUrl}>
+                  打开 Nano 钱包
+                </Button>
+              </>
             )}
           </Stack>
         </DialogContent>

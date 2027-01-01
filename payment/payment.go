@@ -4,6 +4,7 @@ import (
 	"done-hub/model"
 	"done-hub/payment/gateway/alipay"
 	"done-hub/payment/gateway/epay"
+	"done-hub/payment/gateway/nano"
 	"done-hub/payment/gateway/stripe"
 	"done-hub/payment/gateway/wxpay"
 	"done-hub/payment/types"
@@ -25,4 +26,5 @@ func init() {
 	Gateways["alipay"] = &alipay.Alipay{}
 	Gateways["wxpay"] = &wxpay.WeChatPay{}
 	Gateways["stripe"] = &stripe.Stripe{}
+	Gateways["nano"] = &nano.Nano{}
 }

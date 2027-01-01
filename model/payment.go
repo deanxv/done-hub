@@ -38,6 +38,13 @@ func GetPaymentByID(id int) (*Payment, error) {
 	return &payment, err
 }
 
+// GetPaymentsByTypes returns the gateways of the given types, enabled or not.
+func GetPaymentsByTypes(paymentTypes []string) ([]*Payment, error) {
+	var payments []*Payment
+	err := DB.Where("type IN ?", paymentTypes).Find(&payments).Error
+	return payments, err
+}
+
 func GetPaymentByUUID(uuid string) (*Payment, error) {
 	var payment Payment
 	err := DB.Where("uuid = ? AND enable = ?", uuid, true).First(&payment).Error
